@@ -1,0 +1,363 @@
+CREATE DATABASE IF NOT EXISTS ElevateU;
+USE ElevateU;
+DROP PROCEDURE IF EXISTS AddGoal;
+DROP PROCEDURE IF EXISTS ShowStudents;
+DROP FUNCTION IF EXISTS GetGoalProgress;
+DROP TRIGGER IF EXISTS CheckGoalDate;
+DROP PROCEDURE IF EXISTS cur_student_goal_report;
+DROP PROCEDURE IF EXISTS cur_opportunity_application_report;
+DROP PROCEDURE IF EXISTS sp_create_goal;
+DROP PROCEDURE IF EXISTS sp_add_goal_progress;
+DROP FUNCTION IF EXISTS fn_goal_completion;
+DROP FUNCTION IF EXISTS fn_active_application_count;
+DROP TRIGGER IF EXISTS trg_goal_before_insert;
+DROP TRIGGER IF EXISTS trg_application_before_insert;
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS MoodActivity;
+DROP TABLE IF EXISTS SavedResource;
+DROP TABLE IF EXISTS CareerPathResource;
+DROP TABLE IF EXISTS StudentCareerPath;
+DROP TABLE IF EXISTS StudentSkill;
+DROP TABLE IF EXISTS ChallengeProgress;
+DROP TABLE IF EXISTS MoodEntry;
+DROP TABLE IF EXISTS GoalProgress;
+DROP TABLE IF EXISTS Application;
+DROP TABLE IF EXISTS Goal;
+DROP TABLE IF EXISTS WellbeingActivity;
+DROP TABLE IF EXISTS SocialChallenge;
+DROP TABLE IF EXISTS Opportunity;
+DROP TABLE IF EXISTS LearningResource;
+DROP TABLE IF EXISTS CareerPath;
+DROP TABLE IF EXISTS Skill;
+DROP TABLE IF EXISTS Student;
+SET FOREIGN_KEY_CHECKS = 1;
+CREATE TABLE Student (
+    Student_ID INT AUTO_INCREMENT PRIMARY KEY,
+    First_Name VARCHAR(60) NOT NULL,
+    Middle_Name VARCHAR(60) NULL,
+    Last_Name VARCHAR(60) NOT NULL,
+    Email VARCHAR(150) NOT NULL UNIQUE,
+    Phone VARCHAR(20),
+    Course VARCHAR(100),
+    Year_Level TINYINT,
+    Account_Status ENUM('Active','Suspended') NOT NULL DEFAULT 'Active',
+    CHECK (Year_Level IS NULL OR Year_Level BETWEEN 1 AND 8)
+) ENGINE=InnoDB;
+CREATE TABLE Skill (
+    Skill_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Skill_Name VARCHAR(100) NOT NULL UNIQUE,
+    Skill_Type ENUM('Technical','Soft','Career') NOT NULL,
+    Description TEXT,
+    Difficulty VARCHAR(30)
+) ENGINE=InnoDB;
+CREATE TABLE CareerPath (
+    CareerPath_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Path_Name VARCHAR(120) NOT NULL UNIQUE,
+    Description TEXT,
+    Recommended_Year TINYINT,
+    Category VARCHAR(60),
+    CHECK (Recommended_Year IS NULL OR Recommended_Year BETWEEN 1 AND 8)
+) ENGINE=InnoDB;
+CREATE TABLE LearningResource (
+    Resource_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Title VARCHAR(180) NOT NULL,
+    Resource_Type VARCHAR(50) NOT NULL,
+    Provider VARCHAR(120),
+    URL VARCHAR(500),
+    Difficulty VARCHAR(30),
+    Description TEXT,
+    Status ENUM('Active','Archived') NOT NULL DEFAULT 'Active',
+    Is_Online BOOLEAN NOT NULL DEFAULT TRUE,
+    CHECK (Is_Online = FALSE OR URL IS NOT NULL)
+) ENGINE=InnoDB;
+CREATE TABLE Opportunity (
+    Opportunity_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Title VARCHAR(180) NOT NULL,
+    Opportunity_Type VARCHAR(60) NOT NULL,
+    Provider VARCHAR(120),
+    Deadline DATE NOT NULL,
+    Eligibility TEXT,
+    Mode VARCHAR(30),
+    Status ENUM('Open','Closed','Cancelled') NOT NULL DEFAULT 'Open'
+) ENGINE=InnoDB;
+CREATE TABLE Application (
+    Application_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Student_ID INT NOT NULL,
+    Opportunity_ID INT NOT NULL,
+    Applied_On DATE NOT NULL,
+    Application_Status ENUM(
+        'Submitted','Shortlisted','Selected','Rejected','Withdrawn'
+    ) NOT NULL DEFAULT 'Submitted',
+    Notes TEXT,
+    CONSTRAINT fk_application_student
+        FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
+    CONSTRAINT fk_application_opportunity
+        FOREIGN KEY (Opportunity_ID) REFERENCES Opportunity(Opportunity_ID)
+) ENGINE=InnoDB;
+CREATE TABLE Goal (
+    Goal_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Student_ID INT NOT NULL,
+    Title VARCHAR(160) NOT NULL,
+    Description TEXT,
+    Category VARCHAR(50),
+    Created_On DATE NOT NULL,
+    Target_Date DATE NOT NULL,
+    Goal_Status ENUM('Active','Completed','Paused','Cancelled')
+        NOT NULL DEFAULT 'Active',
+    CHECK (Target_Date >= Created_On),
+    CONSTRAINT fk_goal_student
+        FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID)
+) ENGINE=InnoDB;
+CREATE TABLE GoalProgress (
+    Progress_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Goal_ID INT NOT NULL,
+    Progress_Date DATE NOT NULL,
+    Progress_Value DECIMAL(5,2) NOT NULL,
+    Note TEXT,
+    CHECK (Progress_Value BETWEEN 0 AND 100),
+    CONSTRAINT fk_progress_goal
+        FOREIGN KEY (Goal_ID) REFERENCES Goal(Goal_ID) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE MoodEntry (
+    MoodEntry_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Student_ID INT NOT NULL,
+    Entry_Date DATE NOT NULL,
+    Mood_Level ENUM('Very Low','Low','Neutral','Good','Very Good') NOT NULL,
+    Note TEXT,
+    UNIQUE KEY uq_student_mood_day (Student_ID, Entry_Date),
+    CONSTRAINT fk_mood_student
+        FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID)
+) ENGINE=InnoDB;
+CREATE TABLE WellbeingActivity (
+    Activity_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Activity_Name VARCHAR(140) NOT NULL,
+    Activity_Type VARCHAR(60) NOT NULL,
+    Duration_Minutes SMALLINT NOT NULL,
+    Description TEXT,
+    Difficulty VARCHAR(30),
+    Status ENUM('Active','Archived') NOT NULL DEFAULT 'Active',
+    CHECK (Duration_Minutes > 0)
+) ENGINE=InnoDB;
+CREATE TABLE SocialChallenge (
+    Challenge_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Title VARCHAR(160) NOT NULL,
+    Challenge_Type VARCHAR(60),
+    Difficulty ENUM('Easy','Medium','Hard') NOT NULL,
+    Description TEXT,
+    Status ENUM('Active','Archived') NOT NULL DEFAULT 'Active'
+) ENGINE=InnoDB;
+CREATE TABLE ChallengeProgress (
+    ChallengeProgress_ID INT AUTO_INCREMENT PRIMARY KEY,
+    Student_ID INT NOT NULL,
+    Challenge_ID INT NOT NULL,
+    Started_On DATE NOT NULL,
+    Completed_On DATE NULL,
+    Progress_Status ENUM('Started','Completed','Skipped') NOT NULL DEFAULT 'Started',
+    Reflection_Note TEXT,
+    CHECK (Completed_On IS NULL OR Completed_On >= Started_On),
+    CONSTRAINT fk_challenge_progress_student
+        FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
+    CONSTRAINT fk_challenge_progress_challenge
+        FOREIGN KEY (Challenge_ID) REFERENCES SocialChallenge(Challenge_ID)
+) ENGINE=InnoDB;
+CREATE TABLE StudentSkill (
+    Student_ID INT NOT NULL,
+    Skill_ID INT NOT NULL,
+    Skill_Level VARCHAR(30),
+    Acquired_On DATE,
+    PRIMARY KEY (Student_ID, Skill_ID),
+    FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
+    FOREIGN KEY (Skill_ID) REFERENCES Skill(Skill_ID)
+) ENGINE=InnoDB;
+CREATE TABLE StudentCareerPath (
+    Student_ID INT NOT NULL,
+    CareerPath_ID INT NOT NULL,
+    Selected_On DATE,
+    Interest_Level VARCHAR(30),
+    PRIMARY KEY (Student_ID, CareerPath_ID),
+    FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
+    FOREIGN KEY (CareerPath_ID) REFERENCES CareerPath(CareerPath_ID)
+) ENGINE=InnoDB;
+CREATE TABLE CareerPathResource (
+    CareerPath_ID INT NOT NULL,
+    Resource_ID INT NOT NULL,
+    Recommendation_Priority SMALLINT,
+    PRIMARY KEY (CareerPath_ID, Resource_ID),
+    FOREIGN KEY (CareerPath_ID) REFERENCES CareerPath(CareerPath_ID),
+    FOREIGN KEY (Resource_ID) REFERENCES LearningResource(Resource_ID)
+) ENGINE=InnoDB;
+CREATE TABLE SavedResource (
+    Student_ID INT NOT NULL,
+    Resource_ID INT NOT NULL,
+    Saved_On DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (Student_ID, Resource_ID),
+    FOREIGN KEY (Student_ID) REFERENCES Student(Student_ID),
+    FOREIGN KEY (Resource_ID) REFERENCES LearningResource(Resource_ID)
+) ENGINE=InnoDB;
+CREATE TABLE MoodActivity (
+    MoodEntry_ID INT NOT NULL,
+    Activity_ID INT NOT NULL,
+    Relevance_Priority SMALLINT,
+    PRIMARY KEY (MoodEntry_ID, Activity_ID),
+    FOREIGN KEY (MoodEntry_ID) REFERENCES MoodEntry(MoodEntry_ID),
+    FOREIGN KEY (Activity_ID) REFERENCES WellbeingActivity(Activity_ID)
+) ENGINE=InnoDB;
+
+
+INSERT INTO Student (First_Name, Last_Name, Email, Course, Year_Level)
+VALUES ('Aarav','Sharma','aarav@example.com','B.Tech CSE',1),
+       ('Meera','Iyer','meera@example.com','BBA',1);
+
+INSERT INTO Skill (Skill_Name, Skill_Type) VALUES
+('SQL','Technical'),('Communication','Soft');
+
+INSERT INTO CareerPath (Path_Name, Recommended_Year, Category) VALUES
+('Data Analyst',1,'Technology'),('Software Developer',1,'Technology');
+
+INSERT INTO LearningResource (Title, Resource_Type, Provider, URL)
+VALUES ('SQL Basics','Online','Open Learning','https://example.com/sql'),
+       ('Campus Library Guide','Campus','Student Services',NULL);
+
+INSERT INTO Opportunity (Title, Opportunity_Type, Provider, Deadline)
+VALUES ('Campus Internship','Internship','Career Cell',DATE_ADD(CURDATE(),INTERVAL 30 DAY));
+
+INSERT INTO Goal (Student_ID,Title,Category,Created_On,Target_Date)
+VALUES (1,'Learn SQL','Academic',CURDATE(),DATE_ADD(CURDATE(),INTERVAL 20 DAY));
+
+INSERT INTO GoalProgress (Goal_ID,Progress_Date,Progress_Value,Note)
+VALUES (1,CURDATE(),40,'Completed basic queries');
+
+INSERT INTO Application (Student_ID,Opportunity_ID,Applied_On)
+VALUES (1,1,CURDATE());
+
+INSERT INTO MoodEntry (Student_ID,Entry_Date,Mood_Level)
+VALUES (1,CURDATE(),'Good');
+
+INSERT INTO WellbeingActivity (Activity_Name,Activity_Type,Duration_Minutes)
+VALUES ('Campus Walk','Physical',15);
+
+INSERT INTO SocialChallenge (Title,Difficulty)
+VALUES ('Talk to a Classmate','Easy');
+
+INSERT INTO ChallengeProgress (Student_ID,Challenge_ID,Started_On)
+VALUES (1,1,CURDATE());
+
+INSERT INTO StudentSkill VALUES (1,1,'Beginner',CURDATE());
+INSERT INTO StudentCareerPath VALUES (1,1,CURDATE(),'High');
+INSERT INTO CareerPathResource VALUES (1,1,1);
+INSERT INTO SavedResource (Student_ID,Resource_ID) VALUES (1,1);
+INSERT INTO MoodActivity VALUES (1,1,1);
+
+
+SELECT * FROM Student;
+SELECT First_Name,Email FROM Student WHERE Year_Level=1 ORDER BY First_Name;
+SELECT DISTINCT Course FROM Student;
+SELECT * FROM Goal LIMIT 5;
+
+
+SELECT Year_Level,COUNT(*) AS Total_Students
+FROM Student GROUP BY Year_Level HAVING COUNT(*)>=1;
+
+
+SELECT s.First_Name,sk.Skill_Name,ss.Skill_Level
+FROM Student s
+JOIN StudentSkill ss ON s.Student_ID=ss.Student_ID
+JOIN Skill sk ON sk.Skill_ID=ss.Skill_ID;
+
+SELECT s.First_Name,g.Title,gp.Progress_Value
+FROM Student s
+LEFT JOIN Goal g ON s.Student_ID=g.Student_ID
+LEFT JOIN GoalProgress gp ON g.Goal_ID=gp.Goal_ID;
+
+
+SELECT s.First_Name,a.Application_Status
+FROM Application a RIGHT JOIN Student s
+ON a.Student_ID=s.Student_ID;
+
+
+SELECT Title FROM Goal
+WHERE Student_ID IN (SELECT Student_ID FROM Student WHERE Year_Level=1);
+
+
+SELECT First_Name AS Name FROM Student
+UNION
+SELECT Skill_Name FROM Skill;
+
+
+CREATE OR REPLACE VIEW Student_Goal_View AS
+SELECT s.Student_ID,s.First_Name,g.Title,g.Goal_Status
+FROM Student s JOIN Goal g ON s.Student_ID=g.Student_ID;
+
+SELECT * FROM Student_Goal_View;
+CREATE INDEX idx_goal_student ON Goal(Student_ID);
+
+
+UPDATE Goal SET Goal_Status='Completed' WHERE Goal_ID=1;
+
+
+
+DELIMITER //
+CREATE PROCEDURE AddGoal(
+    IN p_student INT,
+    IN p_title VARCHAR(160),
+    IN p_date DATE
+)
+BEGIN
+    IF p_date >= CURDATE() AND p_title <> '' THEN
+        START TRANSACTION;
+        INSERT INTO Goal(Student_ID,Title,Created_On,Target_Date)
+        VALUES(p_student,p_title,CURDATE(),p_date);
+        COMMIT;
+    ELSE
+        SELECT 'Enter a valid title and future date' AS Message;
+    END IF;
+END //
+
+CREATE FUNCTION GetGoalProgress(p_goal INT)
+RETURNS DECIMAL(5,2)
+READS SQL DATA
+BEGIN
+    DECLARE v_progress DECIMAL(5,2);
+    SELECT COALESCE(MAX(Progress_Value),0) INTO v_progress
+    FROM GoalProgress WHERE Goal_ID=p_goal;
+    RETURN v_progress;
+END //
+
+CREATE PROCEDURE ShowStudents()
+BEGIN
+    DECLARE finished INT DEFAULT 0;
+    DECLARE student_name VARCHAR(120);
+    DECLARE cur CURSOR FOR SELECT First_Name FROM Student;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET finished=1;
+
+    OPEN cur;
+    read_loop: LOOP
+        FETCH cur INTO student_name;
+        IF finished=1 THEN
+            LEAVE read_loop;
+        END IF;
+        SELECT student_name AS Student_Name;
+    END LOOP;
+    CLOSE cur;
+END //
+
+CREATE TRIGGER CheckGoalDate
+BEFORE INSERT ON Goal
+FOR EACH ROW
+BEGIN
+    IF NEW.Target_Date < NEW.Created_On THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT='Target date cannot be before creation date';
+    END IF;
+END //
+DELIMITER ;
+
+CALL AddGoal(1,'Practice Joins',DATE_ADD(CURDATE(),INTERVAL 10 DAY));
+CALL ShowStudents();
+SELECT Goal_ID,Title,GetGoalProgress(Goal_ID) AS Progress FROM Goal;
+
+START TRANSACTION;
+UPDATE Goal SET Goal_Status='Active' WHERE Goal_ID=1;
+COMMIT;
+
+SHOW TABLES;
